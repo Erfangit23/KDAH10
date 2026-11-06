@@ -1,0 +1,84 @@
+name: k10-hourly
+
+# Runs 6 minutes after every hourly candle close (UTC).
+# GitHub can delay scheduled jobs by 5-15 min under load; measured cost of a
+# 10-minute delay is ~0.06R, so this is acceptable. See HOSTING.md.
+
+on:
+  schedule:
+    - cron: "6 * * * *"
+  workflow_dispatch:
+
+# never let two ticks overlap - they would fight over the state file
+concurrency:
+  group: k10-hourly
+  cancel-in-progress: false
+
+permissions:
+  contents: write
+
+jobs:
+  tick:
+    runs-on: ubuntu-latest
+    timeout-minutes: 8
+
+    steps:
+      # Without demo keys the bot exits 1, which would fail this job every hour
+      # and mail you 24 alerts a day. Stay silent until the secrets exist.
+      - name: gate
+        id: gate
+        env:
+          KEY: ${{ secrets.OKX_API_KEY }}
+        run: |
+          if [ -n "$KEY" ]; then
+            echo "have=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "have=false" >> "$GITHUB_OUTPUT"
+            echo "::notice::OKX demo keys not configured - skipping tick"
+          fi
+
+      - uses: actions/checkout@v4
+        if: steps.gate.outputs.have == 'true'
+
+      - uses: actions/setup-python@v5
+        if: steps.gate.outputs.have == 'true'
+        with:
+          python-version: "3.11"
+          cache: pip
+
+      - name: install
+        if: steps.gate.outputs.have == 'true'
+        run: pip install -r requirements.txt
+
+      - name: tick
+        if: steps.gate.outputs.have == 'true'
+        env:
+          OKX_API_KEY: ${{ secrets.OKX_API_KEY }}
+          OKX_API_SECRET: ${{ secrets.OKX_API_SECRET }}
+          OKX_API_PASSPHRASE: ${{ secrets.OKX_API_PASSPHRASE }}
+        run: |
+          python src/bot.py \
+            --symbol BTCUSDT \
+            --equity 1000 \
+            --risk 0.02 \
+            --demo \
+            --once
+
+      # state/ and logs/ must survive between runs, and this also keeps the
+      # repo active so GitHub does not disable the schedule after 60 idle days
+      - name: persist state
+        if: steps.gate.outputs.have == 'true'
+        run: |
+          git config user.name  "k10-bot"
+          git config user.email "k10-bot@users.noreply.github.com"
+          git add state logs 2>/dev/null || true
+          if git diff --cached --quiet; then
+            echo "no state change"
+          else
+            git commit -m "state $(date -u +%Y-%m-%dT%H:%MZ)"
+            git push
+          fi
+
+      - name: show log tail
+        if: always()
+        run: tail -n 20 logs/BTCUSDT.log 2>/dev/null || echo "no log yet"

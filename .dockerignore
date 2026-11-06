@@ -1,0 +1,13 @@
+data/
+out/
+logs/
+state/
+__pycache__/
+*.pyc
+*.pyo
+.git/
+.github/
+report.html
+fetch.log
+screen.log
+*.png

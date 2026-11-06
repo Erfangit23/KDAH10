@@ -1,0 +1,9 @@
+# versions tested against this bot
+pandas>=2.0
+numpy>=1.24
+requests>=2.31
+
+# Hyperliquid venue (--exchange hl). Not imported in paper or OKX mode.
+# 0.24 is what the order/TP-SL code was written and signed against.
+hyperliquid-python-sdk>=0.24
+eth-account>=0.13

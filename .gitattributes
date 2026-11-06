@@ -1,0 +1,6 @@
+# A CRLF entrypoint.sh fails inside Linux with "no such file or directory",
+# which is impossible to debug from the error message. Force LF.
+*.sh            text eol=lf
+Dockerfile      text eol=lf
+*.yml           text eol=lf
+*.yaml          text eol=lf
